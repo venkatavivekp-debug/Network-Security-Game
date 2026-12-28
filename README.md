@@ -1,109 +1,127 @@
-# Network-Security-Game
+# Network Security Game
 
-Network-Security-Game is a full-stack cybersecurity project based on the original report idea: model secure communication as an attack, defense, and recovery game.
+A sender chooses how to protect a message. A receiver must satisfy the server’s
+access policy before reading it. A separate graph simulator explores how much
+connectivity survives an attack and what a limited recovery budget can restore.
 
-A sender chooses a protection path, the receiver unlocks the message only after the required security step, and the system adapts when threat signals rise. The admin console supports recovery without exposing plaintext.
+The project adapts the sender/receiver workflow and network game in
+*Game-Theoretic Framework for Resilient Network Security and Recovery: Insights
+from UAV-Enabled Disaster Recovery*. The web console, adaptive policy, behavior
+profiles and administrator recovery are extensions. See the
+[requirements audit](docs/requirements-audit.md) for the differences.
 
-## Core Idea
+## Messaging
 
-The project focuses on resilient connectivity under selective jamming and packet-classification threats. It does not try to be a production messenger. It is a working research system that shows how protection mode, puzzles, adaptive escalation, attack simulation, and recovery fit together.
+Register a sender and a receiver in separate browser profiles. In **Messaging**,
+address a message by receiver username and choose a protection mode.
+The inbox shows the enforced mode, risk and recovery state.
 
-## Security Modes
+| Mode | What happens |
+| --- | --- |
+| NORMAL | The server encrypts the payload with AES-GCM. The intended receiver can decrypt without a puzzle. |
+| SHCS | Strong Hiding Commitment Scheme demonstration. A second encryption layer includes sender, receiver and timestamp. No separate receiver key entry. |
+| CPHS | Cryptographic Puzzle Hiding Scheme demonstration. A per-message key is gated by a timed challenge. |
+| ADAPTIVE | A weighted policy selects one of the three paths. The server can also strengthen an explicit choice. |
 
-- `NORMAL`: AES-GCM encrypted message storage with no receiver puzzle.
-- `SHCS`: encrypted payload with hidden metadata packaging to reduce packet classification value.
-- `CPHS`: encrypted payload protected by a receiver puzzle gate before decryption.
-- `ADAPTIVE`: sender-selected auto mode. The backend chooses `NORMAL`, `SHCS`, or `CPHS` from risk, threat pressure, puzzle failures, and session signals.
+CPHS offers arithmetic, sequence completion, Base64 decoding and a bounded
+SHA-256 nonce search. Wrong answers consume attempts. Expiry prevents solving;
+the sender can issue a new message. Exhaustion puts the message on hold.
 
-## Adaptive Security
+## Risk and recovery
 
-The adaptive engine scores system pressure, recent failures, session anomalies, and admin threat level. Low risk keeps the requested path. Elevated risk can step up to `SHCS`. High or critical risk enforces `CPHS`; critical risk can hold a message for admin review.
+The policy considers failed logins, device and login-time signals, recent
+puzzle failures and the administrator’s threat setting. High risk requires
+CPHS; critical risk can also require review. Profiles track behavior, not a
+trained model.
 
-This is a transparent heuristic, not a Nash-equilibrium solver. The game-theoretic part is represented through the attack, defense, and recovery workflow and the evaluation simulator.
+The admin SOC shows risk, holds and audit events without a plaintext view.
+Releasing a hold requires password confirmation valid for five minutes in
+that session. An unsolved puzzle gets a new three-minute window and reset
+attempts. Release alone does not solve it.
 
-## Puzzle Engine
+## Architecture and controls
 
-`CPHS` messages require the receiver to solve a challenge before decrypting. Current puzzle types are SHA-256 proof-of-work, arithmetic, encoded text, and pattern continuation.
+React 19, TypeScript and Vite serve the console. Spring Boot, Spring Security
+and Spring Data JPA handle sessions, policy decisions and MySQL persistence.
+The server processes plaintext and holds encryption keys.
 
-Puzzles are time-bounded, attempt-limited, and tied to the message. Wrong answers increase risk and can move a message into recovery.
+- BCrypt passwords, session rotation at login, HttpOnly and SameSite cookies.
+- Role and recipient checks, message row locks, input limits and rate limits.
+- Custom request header with restricted CORS, CSP and sanitized API errors.
+- Signed puzzle submissions, decrypts and admin writes with timestamps,
+  session nonces and a 64 KiB body limit.
 
-## Admin Recovery
+The browser obtains the session HMAC key from `/security/integrity-key`.
+This detects altered or replayed signed requests, not XSS or a stolen session.
+Use TLS. These controls are OWASP-informed, not certification.
 
-Admins can view held messages, risk signals, audit events, and recovery state. They can release held messages or reset puzzle failure counters after a password step-up.
+## Simulation and results
 
-Admins cannot decrypt messages and no admin endpoint returns plaintext.
+Launch a run in **Simulation** to see saved connectivity and utility results.
+The animation illustrates phases; the engine allocates defense before attack,
+then spends a recovery budget. Simulations do not set live message pressure.
+The admin threat slider does; the in-memory default after restart is 0.20.
 
-## OWASP-Aligned Controls
+**Evaluation** compares modes on paired graphs. Each cell is mean
+**compromise / resilience**. Lower compromise and higher resilience are better.
 
-- Role-based access control for sender, receiver, and admin paths.
-- Session regeneration after login.
-- HttpOnly/SameSite session cookies.
-- Request replay protection with timestamp and nonce checks.
-- HMAC request integrity checks for sensitive actions.
-- Rate limits on login, registration, send, puzzle solve, and admin actions.
-- Security headers and strict API error handling.
-- No plaintext message storage.
+| Intensity | NORMAL | SHCS | CPHS | ADAPTIVE |
+| --- | --- | --- | --- | --- |
+| 0.20 | 0.342 / 0.626 | 0.259 / 0.726 | 0.212 / 0.786 | 0.342 / 0.626 |
+| 0.50 | 0.520 / 0.373 | 0.384 / 0.518 | 0.295 / 0.636 | 0.384 / 0.518 |
+| 0.85 | 0.718 / 0.250 | 0.547 / 0.361 | 0.420 / 0.471 | 0.547 / 0.361 |
 
-## Evaluation Results
+Seed 20260424, 20 nodes, 35 edges, REDUNDANCY, 30 runs per cell.
+The 360 executions reuse 30 starting draws. ADAPTIVE selected NORMAL at 0.20
+and SHCS at 0.50 and 0.85. CPHS had the lowest modeled loss but the highest
+effort score (14.334 versus 0.150 for SHCS). These are simulator proxies.
+[Reproduce the results](data/evaluation/README.md), including the original
+baseline, formulas and 20-seed paired intervals.
 
-The built-in evaluation harness compares protection paths under attack/defense/recovery simulations. The current recorded sample uses `numNodes=20`, `numEdges=35`, and `defenseStrategy=REDUNDANCY`.
+## Run locally
 
-| Attack intensity | Mode | Compromise ratio | Resilience score | Recovery time | User effort |
-|---:|---|---:|---:|---:|---:|
-| 0.20 | NORMAL | 0.114 | 0.728 | 11.84 | 0.00 |
-| 0.20 | SHCS | 0.087 | 0.792 | 10.02 | 0.15 |
-| 0.20 | CPHS | 0.029 | 0.908 | 7.23 | 14.33 |
-| 0.20 | ADAPTIVE | 0.111 | 0.736 | 11.77 | 0.00 |
-| 0.50 | NORMAL | 0.162 | 0.639 | 16.20 | 0.00 |
-| 0.50 | SHCS | 0.150 | 0.660 | 15.14 | 0.15 |
-| 0.50 | CPHS | 0.043 | 0.842 | 10.59 | 14.33 |
-| 0.50 | ADAPTIVE | 0.177 | 0.631 | 16.53 | 0.00 |
-| 0.85 | NORMAL | 0.215 | 0.582 | 20.37 | 0.00 |
-| 0.85 | SHCS | 0.173 | 0.636 | 18.16 | 0.15 |
-| 0.85 | CPHS | 0.065 | 0.782 | 14.36 | 14.33 |
-| 0.85 | ADAPTIVE | 0.240 | 0.540 | 21.45 | 0.00 |
+Use Java 21, Maven 3.9, Node 22.12+ and MySQL 8.4. From the repository root,
+start an isolated database with Docker. Set a disposable password first.
 
-CPHS gives the strongest resilience in this sample, with higher user effort. SHCS improves over NORMAL with low friction. ADAPTIVE stayed close to NORMAL in this recorded run, which is useful to show honestly: its value depends on live risk signals being high enough to step up.
-
-## Run Locally
-
-Backend:
-
-```bash
-cd backend
-mvn spring-boot:run
+```sh
+export DB_USERNAME=nsg
+export DB_PASSWORD="$(openssl rand -hex 16)"
+export DB_URL='jdbc:mysql://127.0.0.1:33316/nsg?useSSL=false&allowPublicKeyRetrieval=true'
+docker run --rm -d --name nsg-local -p 127.0.0.1:33316:3306 \
+  -e MYSQL_RANDOM_ROOT_PASSWORD=yes -e MYSQL_DATABASE=nsg \
+  -e MYSQL_USER="$DB_USERNAME" -e MYSQL_PASSWORD="$DB_PASSWORD" mysql:8.4
 ```
 
-Frontend:
+Wait for MySQL to accept connections. In the same shell:
 
-```bash
+```sh
+cd backend
+mvn -q clean verify
+SPRING_PROFILES_ACTIVE=dev SERVER_ADDRESS=127.0.0.1 mvn -q spring-boot:run
+```
+
+In another terminal from the repository root:
+
+```sh
 cd frontend
-npm install
-npm run dev
-```
-
-Validation:
-
-```bash
-cd backend
-mvn -q test
-
-cd ../frontend
+npm ci
+npm run lint
 npm run build
+npm run dev -- --host 127.0.0.1
 ```
 
-## Main Screens
+Open http://127.0.0.1:5173. The Vite proxy uses port 8080.
+The backend initializes missing tables and validates the schema on startup.
+Stop both processes with Ctrl+C. `docker stop nsg-local` discards the test database.
+[Browser verification and admin fixture](docs/requirements-audit.md#browser-check).
 
-- Sender console: choose mode, send message, see risk and recovery plan.
-- Receiver screen: solve CPHS challenge and decrypt only after unlock.
-- Admin SOC: review holds, risk signals, audit events, and recovery actions.
-- Simulation: run attack, defense, and recovery scenarios.
-- Evaluation: compare security modes across repeated experiments.
+## Limits
 
-## Honest Limitations
-
-- The adaptive policy is explainable but heuristic.
-- The simulator abstracts network behavior; it is not a real RF or UAV stack.
-- Puzzle challenges demonstrate gated decryption; they are not a claim of production-grade puzzle hardness.
-- Local development uses in-memory replay/rate-limit state.
-- Key rotation is handled operationally, not by an automated re-encryption workflow.
+- Only use dev with disposable data. Its keys are public. Outside dev provide
+  independent Base64 AES keys via `APP_CRYPTO_MASTER_KEY` and `APP_CRYPTO_SHCS_KEY`,
+  database credentials, HTTPS and an explicit trusted origin if needed.
+- Educational puzzle wrapping and header hiding are not production protocols
+  or end-to-end encryption. Older rows and schemas need separate migration.
+- Limits, nonces and admin confirmations are process-local. Simulation history
+  is shared among authorized demo users. Use synthetic data only.
+- No formal equilibrium solver, dice protocol, RF transmission or UAV field trials.
