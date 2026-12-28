@@ -24,7 +24,7 @@ import java.util.concurrent.ConcurrentMap;
  * <p>An admin who is already authenticated can call {@link #confirm} with their
  * password to mint a short-lived token. Sensitive endpoints then call
  * {@link #assertConfirmed} which expects the token in the {@code X-Admin-Confirm}
- * header (or {@code adminConfirmToken} query parameter). The token is bound to
+ * header. The token is bound to
  * the admin's username and expires after {@link #STEP_UP_TTL}.
  *
  * <p>This is not multi-factor; it's a deliberate, short, in-memory friction
@@ -36,7 +36,7 @@ public class AdminStepUpService {
 
     public static final Duration STEP_UP_TTL = Duration.ofMinutes(5);
     public static final String HEADER_NAME = "X-Admin-Confirm";
-    public static final String QUERY_PARAM = "adminConfirmToken";
+    private static final String SESSION_TOKEN = AdminStepUpService.class.getName();
 
     public record StepUpToken(String token, LocalDateTime issuedAt, LocalDateTime expiresAt) {
 
@@ -95,6 +95,7 @@ public class AdminStepUpService {
         LocalDateTime now = LocalDateTime.now();
         StepUpToken token = new StepUpToken(UUID.randomUUID().toString(), now, now.plus(STEP_UP_TTL));
         tokens.put(username, token);
+        request.getSession().setAttribute(SESSION_TOKEN, token.token());
         try {
             auditService.record(
                     AuditEventType.ADMIN_ACTION,
@@ -136,9 +137,16 @@ public class AdminStepUpService {
             throw new AdminStepUpRequiredException("Admin step-up required");
         }
         String presented = readPresentedToken(request);
-        if (presented == null || !presented.equals(active.token())) {
+        if (presented == null || !presented.equals(active.token()) || request.getSession(false) == null
+                || !presented.equals(request.getSession(false).getAttribute(SESSION_TOKEN))) {
             throw new AdminStepUpRequiredException("Admin step-up token missing or invalid");
         }
+    }
+
+    public StepUpToken sessionStatus(Authentication authentication, HttpServletRequest request) {
+        StepUpToken token = status(authentication);
+        return token != null && request.getSession(false) != null
+                && token.token().equals(request.getSession(false).getAttribute(SESSION_TOKEN)) ? token : null;
     }
 
     /** Test/admin support: invalidate an admin's confirmation. */
@@ -152,8 +160,6 @@ public class AdminStepUpService {
         if (request == null) return null;
         String header = request.getHeader(HEADER_NAME);
         if (header != null && !header.isBlank()) return header.trim();
-        String param = request.getParameter(QUERY_PARAM);
-        if (param != null && !param.isBlank()) return param.trim();
         return null;
     }
 }

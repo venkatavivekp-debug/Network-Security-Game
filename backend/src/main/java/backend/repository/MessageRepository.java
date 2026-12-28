@@ -11,9 +11,13 @@ import java.util.Optional;
 
 public interface MessageRepository extends JpaRepository<Message, Long> {
 
-    List<Message> findByReceiverOrderByCreatedAtDesc(User receiver);
+    List<Message> findByReceiverOrderByCreatedAtDescIdDesc(User receiver);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     Optional<Message> findByIdAndReceiver(Long id, User receiver);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    Optional<Message> findForUpdateById(Long id);
 
     @Query("select m from Message m where m.id = :id and (m.sender = :user or m.receiver = :user)")
     Optional<Message> findByIdAndParticipant(@Param("id") Long id, @Param("user") User user);

@@ -80,7 +80,7 @@ public class PuzzleService {
         byte[] wrappedKey = Base64.getDecoder().decode(wrappedKeyBase64);
         byte[] recoveredKey = xor(wrappedKey, derivedKey);
 
-        simulateDelay();
+
         long totalTime = System.currentTimeMillis() - start;
 
         return new PuzzleSolveResult(recoveredKey, totalTime, solvedNonce);
@@ -97,15 +97,6 @@ public class PuzzleService {
             result[i] = (byte) (left[i] ^ right[i % right.length]);
         }
         return result;
-    }
-
-    private void simulateDelay() {
-        try {
-            Thread.sleep(Math.max(0, puzzleProperties.getSimulatedDelayMs()));
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Puzzle delay interrupted", ex);
-        }
     }
 
     public static class PuzzlePackagingResult {

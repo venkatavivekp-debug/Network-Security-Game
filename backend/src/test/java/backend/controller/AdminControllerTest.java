@@ -52,7 +52,7 @@ class AdminControllerTest {
         msg.setReceiver(receiver);
         msg.setStatus(MessageStatus.LOCKED);
 
-        when(f.messageRepository.findById(5L)).thenReturn(Optional.of(msg));
+        when(f.messageRepository.findForUpdateById(5L)).thenReturn(Optional.of(msg));
         when(f.messageRepository.save(msg)).thenReturn(msg);
         when(f.behaviorRepository.findByUserId(11L))
                 .thenReturn(Optional.of(new UserBehaviorProfile(11L)));
@@ -78,7 +78,7 @@ class AdminControllerTest {
         msg.setId(5L);
         msg.setReceiver(receiver);
         msg.setStatus(MessageStatus.LOCKED);
-        when(f.messageRepository.findById(5L)).thenReturn(Optional.of(msg));
+        when(f.messageRepository.findForUpdateById(5L)).thenReturn(Optional.of(msg));
 
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.setRequestURI("/admin/hold-message");

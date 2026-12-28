@@ -73,6 +73,6 @@ public final class RecoveryStateMapper {
         if (requested == null || effective == null) {
             return false;
         }
-        return requested != effective;
+        return requested == AlgorithmType.ADAPTIVE ? effective != AlgorithmType.NORMAL : requested != effective;
     }
 }

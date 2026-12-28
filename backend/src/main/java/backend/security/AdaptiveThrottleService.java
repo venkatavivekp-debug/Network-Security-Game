@@ -47,20 +47,9 @@ public class AdaptiveThrottleService {
         long now = System.currentTimeMillis();
         Long last = lastSensitiveAtMs.put(key, now);
 
-        long delay = 0;
-        if (last != null) {
-            long delta = now - last;
-            if (delta >= 0 && delta < minGapMs) {
-                delay = Math.max(delay, minGapMs - delta);
-            }
-        }
-
         int burst = behavior.recentFailureBurst(user);
-        if (burst >= 4) {
-            delay = Math.max(delay, 250L + (burst - 3) * 150L);
-        }
-
-        return Math.min(maxDelayMs, Math.max(0, delay));
+        long gap = burst < 4 ? minGapMs : Math.max(minGapMs, Math.min(maxDelayMs, 250L + (burst - 3) * 150L));
+        return last == null ? 0 : Math.max(0, gap - (now - last));
     }
 }
 

@@ -45,6 +45,7 @@ public class MessagePuzzleService {
     private final AuditService auditService;
     private final ThreatSignalService threatSignalService;
     private final Validator validator;
+    private final CryptoService cryptoService;
 
     public MessagePuzzleService(
             PuzzleRepository puzzleRepository,
@@ -55,7 +56,8 @@ public class MessagePuzzleService {
             UserBehaviorProfileService userBehaviorProfileService,
             AuditService auditService,
             ThreatSignalService threatSignalService,
-            Validator validator
+            Validator validator,
+            CryptoService cryptoService
     ) {
         this.puzzleRepository = puzzleRepository;
         this.messageRepository = messageRepository;
@@ -66,9 +68,10 @@ public class MessagePuzzleService {
         this.auditService = auditService;
         this.threatSignalService = threatSignalService;
         this.validator = validator;
+        this.cryptoService = cryptoService;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public PuzzleChallengeResponse getChallenge(Long messageId, String receiverUsername) {
         Message message = requireReceiverMessage(messageId, receiverUsername);
         if (message.getAlgorithmType() != AlgorithmType.CPHS) {
@@ -99,7 +102,7 @@ public class MessagePuzzleService {
         return response;
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = BadRequestException.class)
     public PuzzleSolveResponse solve(Long messageId, PuzzleSolveRequest request, String receiverUsername) {
         validateBean(request);
         Message message = requireReceiverMessage(messageId, receiverUsername);
@@ -115,7 +118,7 @@ public class MessagePuzzleService {
             return alreadySolvedResponse(messageId, puzzle);
         }
 
-        if (LocalDateTime.now().isAfter(puzzle.getExpiresAt())) {
+        if (!LocalDateTime.now().isBefore(puzzle.getExpiresAt())) {
             throw new BadRequestException("Puzzle expired");
         }
         if (puzzle.getAttemptsUsed() >= puzzle.getAttemptsAllowed()) {
@@ -129,13 +132,9 @@ public class MessagePuzzleService {
             PuzzleEngine.SolveResult solveResult = engine.solve(puzzle, request);
 
             LocalDateTime solvedAt = LocalDateTime.now();
+            String key = Base64.getEncoder().encodeToString(solveResult.recoveredKey());
+            puzzle.setRecoveredKey("gcm:" + cryptoService.encrypt(key));
             puzzle.setSolvedAt(solvedAt);
-            puzzle.setSolvedNonce(solveResult.solvedNonce());
-            puzzle.setSolvedAnswerHash(solveResult.solvedAnswerHash());
-            // For non-PoW puzzles we keep the AES key around so subsequent decrypt calls can succeed.
-            if (puzzle.getPuzzleType() != PuzzleType.POW_SHA256 && solveResult.recoveredKey() != null) {
-                puzzle.setRecoveredKey(Base64.getEncoder().encodeToString(solveResult.recoveredKey()));
-            }
             message.setStatus(MessageStatus.UNLOCKED);
 
             long solveTimeMs = Math.max(0, Duration.between(message.getCreatedAt(), solvedAt).toMillis());
@@ -274,8 +273,12 @@ public class MessagePuzzleService {
         if (receiver.getRole() != Role.RECEIVER) {
             throw new BadRequestException("Only users with RECEIVER role can access puzzles");
         }
-        return messageRepository.findByIdAndReceiver(messageId, receiver)
+        Message message = messageRepository.findByIdAndReceiver(messageId, receiver)
                 .orElseThrow(() -> new ResourceNotFoundException("Message not found for receiver: " + messageId));
+        if (message.getStatus() == MessageStatus.HELD) {
+            throw new BadRequestException("Communication is on hold: admin review required");
+        }
+        return message;
     }
 
     private <T> void validateBean(T bean) {

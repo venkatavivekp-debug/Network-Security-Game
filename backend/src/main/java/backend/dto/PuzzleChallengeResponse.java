@@ -81,8 +81,8 @@ public class PuzzleChallengeResponse {
         this.attemptsUsed = attemptsUsed;
     }
 
-    public LocalDateTime getExpiresAt() {
-        return expiresAt;
+    public java.time.OffsetDateTime getExpiresAt() {
+        return expiresAt == null ? null : expiresAt.atZone(java.time.ZoneId.systemDefault()).toOffsetDateTime();
     }
 
     public void setExpiresAt(LocalDateTime expiresAt) {

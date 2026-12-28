@@ -57,14 +57,13 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 // We deliberately disable Spring's stateful CSRF token in favour of a
                 // custom-header check (CustomHeaderCsrfFilter) plus SameSite cookies
-                // and a locked-down CORS allow-list. See README "External Threat
-                // Protection" for the trade-off rationale.
+                // and a locked-down CORS allow-list.
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
                         .sessionFixation(fix -> fix.changeSessionId()))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/", "/login", "/register", "/ui/login", "/ui/register", "/auth/register", "/auth/login", "/css/**").permitAll()
+                        .requestMatchers("/", "/login", "/register", "/ui/login", "/ui/register", "/auth/me", "/auth/register", "/auth/login", "/css/**").permitAll()
                         .requestMatchers("/send", "/ui/send", "/message/send").hasRole("SENDER")
                         .requestMatchers("/receive", "/ui/decrypt/**", "/message/received", "/message/decrypt/**").hasRole("RECEIVER")
                         .requestMatchers("/puzzle/**").hasRole("RECEIVER")
@@ -79,11 +78,10 @@ public class SecurityConfig {
                 .addFilterBefore(securityHeadersFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(customHeaderCsrfFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterAfter(sensitiveRequestProtectionFilter, CustomHeaderCsrfFilter.class)
-                .authenticationProvider(authenticationProvider())
-                .httpBasic(Customizer.withDefaults())
+                .authenticationProvider(authenticationProvider(passwordEncoder()))
                 .formLogin(form -> form.disable())
                 .logout(logout -> logout
-                        .logoutUrl("/logout")
+                        .logoutRequestMatcher(new org.springframework.security.web.util.matcher.AntPathRequestMatcher("/logout", "POST"))
                         .logoutSuccessUrl("/login?logout=true")
                         .invalidateHttpSession(true)
                         .clearAuthentication(true)
@@ -114,15 +112,15 @@ public class SecurityConfig {
     }
 
     @Bean
-    public DaoAuthenticationProvider authenticationProvider() {
+    public DaoAuthenticationProvider authenticationProvider(PasswordEncoder encoder) {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
         provider.setUserDetailsService(userDetailsService);
-        provider.setPasswordEncoder(passwordEncoder());
+        provider.setPasswordEncoder(encoder);
         return provider;
     }
 
     @Bean
-    public PasswordEncoder passwordEncoder() {
+    public static PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 

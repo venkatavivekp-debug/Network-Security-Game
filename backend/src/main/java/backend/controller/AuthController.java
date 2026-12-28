@@ -65,6 +65,16 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponseUtil.success("Registration successful", httpRequest.getRequestURI(), response));
     }
 
+    @org.springframework.web.bind.annotation.GetMapping("/me")
+    public ResponseEntity<ApiSuccessResponse<AuthResponse>> me(Authentication authentication, HttpServletRequest request) {
+        if (authentication == null) {
+            return ResponseEntity.ok(ApiResponseUtil.success("Signed out", request.getRequestURI(), null));
+        }
+        User user = userService.getRequiredByUsername(authentication.getName());
+        return ResponseEntity.ok(ApiResponseUtil.success("Session", request.getRequestURI(),
+                new AuthResponse(user.getUsername(), user.getRole(), "Signed in")));
+    }
+
     @PostMapping("/logout")
     public ResponseEntity<ApiSuccessResponse<Map<String, Object>>> logout(HttpServletRequest httpRequest) {
         Authentication current = SecurityContextHolder.getContext().getAuthentication();

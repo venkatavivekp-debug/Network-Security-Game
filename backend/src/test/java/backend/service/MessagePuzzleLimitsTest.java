@@ -59,6 +59,15 @@ class MessagePuzzleLimitsTest {
         assertEquals("Puzzle attempts exhausted", ex.getMessage());
     }
 
+    @Test
+    void holdBlocksBothChallengeAndSolve() {
+        Fixture f = new Fixture();
+        f.message.setStatus(MessageStatus.HELD);
+        assertThrows(BadRequestException.class, () -> f.svc.getChallenge(7L, "carol"));
+        assertThrows(BadRequestException.class, () -> f.svc.solve(7L, attempt("2"), "carol"));
+        assertEquals(MessageStatus.HELD, f.message.getStatus());
+    }
+
     private static PuzzleSolveRequest attempt(String answer) {
         PuzzleSolveRequest req = new PuzzleSolveRequest();
         req.setAnswer(answer);
@@ -108,7 +117,7 @@ class MessagePuzzleLimitsTest {
                     behaviorService,
                     auditService,
                     threatSignalService,
-                    validator
+                    validator, mock(CryptoService.class)
             );
         }
 

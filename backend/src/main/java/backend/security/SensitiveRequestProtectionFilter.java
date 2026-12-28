@@ -93,7 +93,7 @@ public class SensitiveRequestProtectionFilter extends OncePerRequestFilter {
         }
         boolean puzzleSolve = path.startsWith("/puzzle/solve/") || (path.startsWith("/puzzle/") && path.contains("/solve"));
         return !(puzzleSolve
-                || path.startsWith("/message/decrypt/")
+                || path.startsWith("/message/decrypt/") || path.startsWith("/ui/decrypt/")
                 || path.startsWith("/admin/"));
     }
 
@@ -104,12 +104,15 @@ public class SensitiveRequestProtectionFilter extends OncePerRequestFilter {
         replayNonceStore.pruneExpired();
 
         byte[] bodyBytes = readBodyBytes(request);
+        if (bodyBytes.length > 65536) {
+            response.sendError(413);
+            return;
+        }
         BufferedRequest wrapped = new BufferedRequest(request, bodyBytes);
 
         HttpSession session = wrapped.getSession(false);
         if (session == null) {
-            // If there's no session, security chain will likely return 401 anyway.
-            filterChain.doFilter(wrapped, response);
+            response.sendError(401);
             return;
         }
 
@@ -134,15 +137,9 @@ public class SensitiveRequestProtectionFilter extends OncePerRequestFilter {
         }
 
         long now = Instant.now().toEpochMilli();
-        if (Math.abs(now - tsMs) > ttl.toMillis()) {
+        if (tsMs < now - ttl.toMillis() || tsMs > now + ttl.toMillis()) {
             write403(wrapped, response, "REPLAY_BLOCKED", List.of("Expired request timestamp"));
             record(AuditEventType.REPLAY_BLOCKED, wrapped, Map.of("reason", "expired_timestamp"));
-            return;
-        }
-
-        if (!replayNonceStore.storeIfNew(session.getId(), nonce)) {
-            write403(wrapped, response, "REPLAY_BLOCKED", List.of("Nonce already used"));
-            record(AuditEventType.REPLAY_BLOCKED, wrapped, Map.of("reason", "nonce_reuse"));
             return;
         }
 
@@ -157,18 +154,21 @@ public class SensitiveRequestProtectionFilter extends OncePerRequestFilter {
             return;
         }
 
-        // Anomaly-driven enforcement: apply small delay for rapid requests / burst failures.
+        if (!replayNonceStore.storeIfNew(session.getId(), nonce)) {
+            write403(wrapped, response, "REPLAY_BLOCKED", List.of("Nonce already used"));
+            record(AuditEventType.REPLAY_BLOCKED, wrapped, Map.of("reason", "nonce_reuse"));
+            return;
+        }
+
         User user = currentUser();
         if (user != null) {
             long delay = throttleService.computeDelayMs(user, wrapped.getRequestURI());
             if (delay > 0) {
                 response.setHeader("X-NSG-Throttle-Ms", String.valueOf(delay));
-                try {
-                    Thread.sleep(delay);
-                } catch (InterruptedException ignored) {
-                    Thread.currentThread().interrupt();
-                }
                 record(AuditEventType.THROTTLE_APPLIED, wrapped, Map.of("delayMs", delay));
+                response.setHeader("Retry-After", String.valueOf((delay + 999) / 1000));
+                response.sendError(429);
+                return;
             }
         }
 
@@ -181,7 +181,7 @@ public class SensitiveRequestProtectionFilter extends OncePerRequestFilter {
             return new byte[0];
         }
         // Read up-front so we can verify the signature without breaking downstream reads.
-        return request.getInputStream().readAllBytes();
+        return request.getInputStream().readNBytes(65537);
     }
 
     private static class BufferedRequest extends HttpServletRequestWrapper {

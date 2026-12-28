@@ -15,8 +15,7 @@ import static org.mockito.Mockito.verify;
 
 /**
  * Verifies the compensating CSRF control: mutating API requests must carry
- * {@code X-Requested-With: XMLHttpRequest} unless they hit an exempt
- * unauthenticated bootstrap endpoint.
+ * {@code X-Requested-With: XMLHttpRequest}.
  */
 class CustomHeaderCsrfFilterTest {
 
@@ -64,13 +63,14 @@ class CustomHeaderCsrfFilterTest {
     }
 
     @Test
-    void loginPostIsExemptForBootstrap() throws Exception {
+    void loginAlsoRequiresHeader() throws Exception {
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/auth/login");
         MockHttpServletResponse res = new MockHttpServletResponse();
         FilterChain chain = mock(FilterChain.class);
 
         filter.doFilterInternal(req, res, chain);
 
-        verify(chain).doFilter(req, res);
+        assertEquals(403, res.getStatus());
+        verify(chain, never()).doFilter(req, res);
     }
 }

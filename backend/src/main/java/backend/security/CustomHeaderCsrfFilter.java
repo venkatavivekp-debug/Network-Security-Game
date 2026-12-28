@@ -15,32 +15,18 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Set;
 
 /**
  * Compensating CSRF control for the cookie-based session model.
  *
- * <p>Spring Security's stateful CSRF token would force the React frontend to
- * round-trip a token on every mutating call; we deliberately keep the API
- * stateless. Instead we require every state-changing API call to carry a
- * custom request header ({@code X-Requested-With: XMLHttpRequest} by default).
- * Browsers will not let cross-origin HTML forms set this header without a
- * preflight, and our CORS policy denies cross-origin preflights from
- * unrecognized origins, so a successful mutating request must come from the
- * configured frontend origin.
- *
- * <p>The check is skipped for unauthenticated bootstrap routes (login,
- * register, logout) so the very first request still works, and for non-API
- * (GET/HEAD/OPTIONS) requests since they should be safe by definition.
+ * A browser needs an approved CORS preflight to set this header cross-origin.
+ * This is not an authentication mechanism for non-browser clients.
  */
 @Component
 public class CustomHeaderCsrfFilter extends OncePerRequestFilter {
 
     private static final Set<String> SAFE_METHODS = Set.of("GET", "HEAD", "OPTIONS", "TRACE");
-    private static final List<String> EXEMPT_PATH_PREFIXES = List.of(
-            "/auth/login", "/auth/register", "/auth/logout", "/login", "/register", "/logout"
-    );
 
     private final ObjectMapper objectMapper;
     private final String requiredHeader;
@@ -63,7 +49,7 @@ public class CustomHeaderCsrfFilter extends OncePerRequestFilter {
         String method = request.getMethod() == null ? "" : request.getMethod().toUpperCase();
         String path = request.getRequestURI() == null ? "" : request.getRequestURI();
 
-        if (SAFE_METHODS.contains(method) || isExempt(path)) {
+        if (SAFE_METHODS.contains(method)) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -77,9 +63,6 @@ public class CustomHeaderCsrfFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    private boolean isExempt(String path) {
-        return EXEMPT_PATH_PREFIXES.stream().anyMatch(path::startsWith);
-    }
 
     private void writeForbidden(HttpServletResponse response, String path) throws IOException {
         ApiErrorResponse body = new ApiErrorResponse();

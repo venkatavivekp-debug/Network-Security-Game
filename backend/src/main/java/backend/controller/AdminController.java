@@ -163,7 +163,7 @@ public class AdminController {
             Authentication authentication,
             HttpServletRequest httpRequest
     ) {
-        AdminStepUpService.StepUpToken active = adminStepUpService.status(authentication);
+        AdminStepUpService.StepUpToken active = adminStepUpService.sessionStatus(authentication, httpRequest);
         Map<String, Object> data = new HashMap<>();
         data.put("active", active != null);
         data.put("expiresAt", active == null ? null : active.expiresAt());
@@ -350,6 +350,7 @@ public class AdminController {
         return ResponseEntity.ok(ApiResponseUtil.success("Threat level updated", httpRequest.getRequestURI(), Map.of("attackIntensity01", threatSignalService.currentAttackIntensity01())));
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping("/hold-message")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiSuccessResponse<Map<String, Object>>> holdMessage(
@@ -362,7 +363,7 @@ public class AdminController {
         if (messageId <= 0) {
             throw new BadRequestException("messageId must be positive");
         }
-        Message msg = messageRepository.findById(messageId)
+        Message msg = messageRepository.findForUpdateById(messageId)
                 .orElseThrow(() -> new ResourceNotFoundException("Message not found: " + messageId));
         msg.setStatus(MessageStatus.HELD);
         msg.setHoldReason(reason == null ? "ADMIN_REVIEW_REQUIRED" : reason.trim());
@@ -376,6 +377,7 @@ public class AdminController {
         return ResponseEntity.ok(ApiResponseUtil.success("Message held", httpRequest.getRequestURI(), Map.of("messageId", messageId, "status", msg.getStatus().name())));
     }
 
+    @org.springframework.transaction.annotation.Transactional
     @PostMapping("/release-message")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiSuccessResponse<Map<String, Object>>> releaseMessage(
@@ -387,11 +389,17 @@ public class AdminController {
         if (messageId <= 0) {
             throw new BadRequestException("messageId must be positive");
         }
-        Message msg = messageRepository.findById(messageId)
+        Message msg = messageRepository.findForUpdateById(messageId)
                 .orElseThrow(() -> new ResourceNotFoundException("Message not found: " + messageId));
         if (msg.getStatus() != MessageStatus.HELD) {
             throw new BadRequestException("Message is not currently held");
         }
+        puzzleRepository.findByMessageId(messageId).ifPresent(puzzle -> {
+            if (puzzle.getSolvedAt() == null) {
+                puzzle.setAttemptsUsed(0);
+                puzzle.setExpiresAt(java.time.LocalDateTime.now().plusMinutes(3));
+            }
+        });
         msg.setStatus(MessageStatus.LOCKED);
         msg.setHoldReason(null);
         messageRepository.save(msg);

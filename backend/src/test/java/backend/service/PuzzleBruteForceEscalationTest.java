@@ -63,7 +63,7 @@ class PuzzleBruteForceEscalationTest {
                 behavior,
                 audit,
                 threat,
-                validator
+                validator, mock(CryptoService.class)
         );
 
         User receiver = new User("bob", "x", Role.RECEIVER);

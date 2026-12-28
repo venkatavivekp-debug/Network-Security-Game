@@ -61,9 +61,11 @@ class AdminStepUpServiceTest {
     void assertConfirmedAcceptsValidToken() {
         Fixture f = new Fixture(true);
         TestingAuthenticationToken auth = adminAuth();
-        AdminStepUpService.StepUpToken token = f.svc.confirm(auth, "good", new MockHttpServletRequest());
-
         MockHttpServletRequest withHeader = new MockHttpServletRequest();
+        AdminStepUpService.StepUpToken token = f.svc.confirm(auth, "good", withHeader);
+        var other = new MockHttpServletRequest();
+        other.addHeader(AdminStepUpService.HEADER_NAME, token.token());
+        assertThrows(AdminStepUpRequiredException.class, () -> f.svc.assertConfirmed(auth, other));
         withHeader.addHeader(AdminStepUpService.HEADER_NAME, token.token());
 
         f.svc.assertConfirmed(auth, withHeader);

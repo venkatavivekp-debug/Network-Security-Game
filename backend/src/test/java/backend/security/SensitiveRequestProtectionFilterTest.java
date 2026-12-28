@@ -28,6 +28,25 @@ import static org.mockito.Mockito.when;
 class SensitiveRequestProtectionFilterTest {
 
     @Test
+    void acceptsOnlyOneConcurrentNonce() {
+        var store = new ReplayNonceStore(120);
+        long accepted = java.util.stream.IntStream.range(0, 32).parallel()
+                .filter(i -> store.storeIfNew("session", "nonce")).count();
+        assertEquals(1, accepted);
+    }
+
+    @Test
+    void oversizedRequestIsRejectedBeforeSigningChecks() throws Exception {
+        var request = new MockHttpServletRequest("POST", "/puzzle/solve/1");
+        request.setContent(new byte[65537]);
+        var response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+        new Fixture().filter.doFilterInternal(request, response, chain);
+        assertEquals(413, response.getStatus());
+        verify(chain, never()).doFilter(any(), any());
+    }
+
+    @Test
     void reuseSameNonceIsRejectedAsReplay() throws Exception {
         Fixture f = new Fixture();
         String secretB64 = f.seedSecret();

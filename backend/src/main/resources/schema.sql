@@ -10,12 +10,6 @@ CREATE TABLE IF NOT EXISTS users (
     last_login_fingerprint_hash VARCHAR(64) NULL
 );
 
-ALTER TABLE users ADD COLUMN IF NOT EXISTS account_locked BOOLEAN NOT NULL DEFAULT FALSE;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until TIMESTAMP NULL;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_login_attempts INT NOT NULL DEFAULT 0;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMP NULL;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_fingerprint_hash VARCHAR(64) NULL;
-
 CREATE TABLE IF NOT EXISTS messages (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     sender_id BIGINT NOT NULL,
@@ -31,20 +25,11 @@ CREATE TABLE IF NOT EXISTS messages (
     metadata LONGTEXT,
     created_at TIMESTAMP NOT NULL,
     CONSTRAINT fk_messages_sender FOREIGN KEY (sender_id) REFERENCES users(id),
-    CONSTRAINT fk_messages_receiver FOREIGN KEY (receiver_id) REFERENCES users(id)
+    CONSTRAINT fk_messages_receiver FOREIGN KEY (receiver_id) REFERENCES users(id),
+    INDEX idx_messages_receiver_id(receiver_id),
+    INDEX idx_messages_sender_id(sender_id),
+    INDEX idx_messages_algorithm(algorithm_type)
 );
-
--- Safe schema upgrades for existing databases (Spring runs schema.sql on startup).
-ALTER TABLE messages ADD COLUMN IF NOT EXISTS original_hash VARCHAR(64) NULL;
-ALTER TABLE messages ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'LOCKED';
-ALTER TABLE messages ADD COLUMN IF NOT EXISTS requested_algorithm_type VARCHAR(20) NULL;
-ALTER TABLE messages ADD COLUMN IF NOT EXISTS risk_score_at_send DOUBLE NULL;
-ALTER TABLE messages ADD COLUMN IF NOT EXISTS risk_level_at_send VARCHAR(20) NULL;
-ALTER TABLE messages ADD COLUMN IF NOT EXISTS hold_reason VARCHAR(200) NULL;
-
-CREATE INDEX idx_messages_receiver_id ON messages(receiver_id);
-CREATE INDEX idx_messages_sender_id ON messages(sender_id);
-CREATE INDEX idx_messages_algorithm ON messages(algorithm_type);
 
 CREATE TABLE IF NOT EXISTS puzzles (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -59,12 +44,11 @@ CREATE TABLE IF NOT EXISTS puzzles (
     expires_at TIMESTAMP NOT NULL,
     solved_at TIMESTAMP NULL,
     solved_nonce INT NULL,
-    CONSTRAINT fk_puzzles_message FOREIGN KEY (message_id) REFERENCES messages(id)
+    recovered_key LONGTEXT NULL,
+    solved_answer_hash VARCHAR(64) NULL,
+    CONSTRAINT fk_puzzles_message FOREIGN KEY (message_id) REFERENCES messages(id),
+    INDEX idx_puzzles_message_id(message_id)
 );
-
-ALTER TABLE puzzles ADD COLUMN IF NOT EXISTS solved_nonce INT NULL;
-ALTER TABLE puzzles ADD COLUMN IF NOT EXISTS recovered_key LONGTEXT NULL;
-ALTER TABLE puzzles ADD COLUMN IF NOT EXISTS solved_answer_hash VARCHAR(64) NULL;
 
 CREATE TABLE IF NOT EXISTS audit_events (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -75,13 +59,10 @@ CREATE TABLE IF NOT EXISTS audit_events (
     fingerprint_hash VARCHAR(64) NULL,
     risk_score DOUBLE NULL,
     details LONGTEXT NULL,
-    created_at TIMESTAMP NOT NULL
+    created_at TIMESTAMP NOT NULL,
+    INDEX idx_audit_events_created_at(created_at),
+    INDEX idx_audit_events_subject(subject_username)
 );
-
-CREATE INDEX idx_audit_events_created_at ON audit_events(created_at);
-CREATE INDEX idx_audit_events_subject ON audit_events(subject_username);
-
-CREATE INDEX idx_puzzles_message_id ON puzzles(message_id);
 
 CREATE TABLE IF NOT EXISTS simulation_runs (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -101,11 +82,10 @@ CREATE TABLE IF NOT EXISTS simulation_runs (
     defender_utility DOUBLE NOT NULL,
     attacker_utility DOUBLE NOT NULL,
     effective_attack_success_probability DOUBLE NOT NULL,
-    created_at TIMESTAMP NOT NULL
+    created_at TIMESTAMP NOT NULL,
+    INDEX idx_sim_runs_created_at(created_at),
+    INDEX idx_sim_runs_algorithm(algorithm_type)
 );
-
-CREATE INDEX idx_sim_runs_created_at ON simulation_runs(created_at);
-CREATE INDEX idx_sim_runs_algorithm ON simulation_runs(algorithm_type);
 
 CREATE TABLE IF NOT EXISTS advanced_simulation_runs (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -135,11 +115,10 @@ CREATE TABLE IF NOT EXISTS advanced_simulation_runs (
     final_protected_nodes INT NOT NULL,
     attacker_utility DOUBLE NOT NULL,
     defender_utility DOUBLE NOT NULL,
-    created_at TIMESTAMP NOT NULL
+    created_at TIMESTAMP NOT NULL,
+    INDEX idx_adv_sim_runs_created_at(created_at),
+    INDEX idx_adv_sim_runs_algorithm(algorithm_type)
 );
-
-CREATE INDEX idx_adv_sim_runs_created_at ON advanced_simulation_runs(created_at);
-CREATE INDEX idx_adv_sim_runs_algorithm ON advanced_simulation_runs(algorithm_type);
 
 CREATE TABLE IF NOT EXISTS evaluation_scenarios (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -194,12 +173,11 @@ CREATE TABLE IF NOT EXISTS evaluation_runs (
     std_dev_mean_time_to_compromise DOUBLE NOT NULL,
     comparison_items_json LONGTEXT NULL,
     created_at TIMESTAMP NOT NULL,
-    CONSTRAINT fk_evaluation_runs_scenario FOREIGN KEY (scenario_id) REFERENCES evaluation_scenarios(id)
+    CONSTRAINT fk_evaluation_runs_scenario FOREIGN KEY (scenario_id) REFERENCES evaluation_scenarios(id),
+    INDEX idx_eval_runs_created_at(created_at),
+    INDEX idx_eval_runs_algorithm(algorithm_type),
+    INDEX idx_eval_runs_type(comparison_type)
 );
-
-CREATE INDEX idx_eval_runs_created_at ON evaluation_runs(created_at);
-CREATE INDEX idx_eval_runs_algorithm ON evaluation_runs(algorithm_type);
-CREATE INDEX idx_eval_runs_type ON evaluation_runs(comparison_type);
 
 CREATE TABLE IF NOT EXISTS evaluation_results (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -207,11 +185,10 @@ CREATE TABLE IF NOT EXISTS evaluation_results (
     parameters_json LONGTEXT NOT NULL,
     metrics_json LONGTEXT NOT NULL,
     seed_used BIGINT NOT NULL,
-    created_at TIMESTAMP NOT NULL
+    created_at TIMESTAMP NOT NULL,
+    INDEX idx_eval_results_created_at(created_at),
+    INDEX idx_eval_results_mode(mode)
 );
-
-CREATE INDEX idx_eval_results_created_at ON evaluation_results(created_at);
-CREATE INDEX idx_eval_results_mode ON evaluation_results(mode);
 
 CREATE TABLE IF NOT EXISTS user_behavior_profiles (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
@@ -225,8 +202,7 @@ CREATE TABLE IF NOT EXISTS user_behavior_profiles (
     last_updated TIMESTAMP NOT NULL,
     last_success_at TIMESTAMP NULL,
     last_failure_at TIMESTAMP NULL,
-    CONSTRAINT fk_behavior_user FOREIGN KEY (user_id) REFERENCES users(id)
+    CONSTRAINT fk_behavior_user FOREIGN KEY (user_id) REFERENCES users(id),
+    INDEX idx_user_behavior_user(user_id),
+    INDEX idx_user_behavior_failures(consecutive_failures)
 );
-
-CREATE INDEX idx_user_behavior_user ON user_behavior_profiles(user_id);
-CREATE INDEX idx_user_behavior_failures ON user_behavior_profiles(consecutive_failures);

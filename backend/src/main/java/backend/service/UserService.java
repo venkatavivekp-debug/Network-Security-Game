@@ -37,6 +37,9 @@ public class UserService {
     @Transactional
     public AuthResponse register(RegisterRequest request) {
         validateBean(request);
+        if (request.getRole() == backend.model.Role.ADMIN) {
+            throw new BadRequestException("Administrator accounts require separate provisioning");
+        }
 
         String normalizedUsername = request.getUsername().trim();
         if (userRepository.existsByUsername(normalizedUsername)) {

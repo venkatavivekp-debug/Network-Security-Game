@@ -28,15 +28,14 @@ public class ReplayNonceStore {
     public boolean storeIfNew(String sessionId, String nonce) {
         if (sessionId == null || nonce == null) return false;
         long now = System.currentTimeMillis();
-        long exp = now + ttl.toMillis();
+        long exp = now + 2 * ttl.toMillis();
         String key = sessionId + ":" + nonce;
         Long prev = expiryByKey.putIfAbsent(key, exp);
         if (prev == null) {
             return true;
         }
         if (prev < now) {
-            expiryByKey.replace(key, prev, exp);
-            return true;
+            return expiryByKey.replace(key, prev, exp);
         }
         return false;
     }
@@ -52,7 +51,7 @@ public class ReplayNonceStore {
         while (it.hasNext()) {
             Map.Entry<String, Long> e = it.next();
             if (e.getValue() != null && e.getValue() < now) {
-                it.remove();
+                expiryByKey.remove(e.getKey(), e.getValue());
             }
         }
     }

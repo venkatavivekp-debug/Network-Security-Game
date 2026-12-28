@@ -23,7 +23,7 @@ public class SessionIntegrityService {
 
     private final SecureRandom random = new SecureRandom();
 
-    public String getOrCreateSecretB64(HttpSession session) {
+    public synchronized String getOrCreateSecretB64(HttpSession session) {
         if (session == null) {
             return null;
         }

@@ -125,7 +125,7 @@ public class MessageService {
 
         String ip = requestContextUtil.clientIp(httpServletRequest);
         String ua = requestContextUtil.userAgent(httpServletRequest);
-        int recentFailures = userBehaviorProfileService.recentFailureBurst(sender);
+        int recentFailures = userBehaviorProfileService.recentFailureBurst(receiver);
 
         // Evaluate connection BEFORE the mode decision so SHIFTED/ANOMALOUS sessions
         // contribute a reason (and a soft mode step-up) without being a hard block.
@@ -149,7 +149,6 @@ public class MessageService {
         message.setSender(sender);
         message.setReceiver(receiver);
         message.setEncryptedContent(packageData.getEncryptedContent());
-        message.setOriginalHash(hashPlaintext(request.getContent()));
         message.setRequestedAlgorithmType(decision.getRequestedMode());
         message.setAlgorithmType(decision.getEffectiveMode());
         message.setRiskScoreAtSend(decision.getAssessment().getRiskScore());
@@ -265,7 +264,7 @@ public class MessageService {
     @Transactional(readOnly = true)
     public List<MessageSummaryResponse> getReceivedMessages(String receiverUsername) {
         User receiver = userService.getRequiredByUsername(receiverUsername);
-        return messageRepository.findByReceiverOrderByCreatedAtDesc(receiver)
+        return messageRepository.findByReceiverOrderByCreatedAtDescIdDesc(receiver)
                 .stream()
                 .map(this::toSummaryResponse)
                 .toList();
@@ -335,7 +334,10 @@ public class MessageService {
                 throw new BadRequestException("Puzzle must be solved before decryption");
             }
             CPHSDecryptionResult decryptionResult;
-            if (puzzle.getPuzzleType() == PuzzleType.POW_SHA256) {
+            if (puzzle.getRecoveredKey() != null && puzzle.getRecoveredKey().startsWith("gcm:")) {
+                decryptionResult = cphsService.decryptWithRecoveredKey(message.getEncryptedContent(),
+                        cryptoService.decrypt(puzzle.getRecoveredKey().substring(4)));
+            } else if (puzzle.getPuzzleType() == PuzzleType.POW_SHA256) {
                 if (puzzle.getSolvedNonce() == null) {
                     throw new BadRequestException("Puzzle must be solved before decryption");
                 }
@@ -488,14 +490,6 @@ public class MessageService {
                     .collect(Collectors.joining("; "));
             throw new BadRequestException(message);
         }
-    }
-
-    private String hashPlaintext(String plainText) {
-        if (plainText == null || plainText.isBlank()) {
-            return null;
-        }
-        // Deterministic integrity marker, without storing plaintext.
-        return hashUtil.sha256Hex(plainText);
     }
 
     private CphsPuzzleFields extractCphsFields(String metadataJson) {
