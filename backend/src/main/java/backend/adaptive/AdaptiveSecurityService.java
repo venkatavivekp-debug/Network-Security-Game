@@ -33,10 +33,14 @@ public class AdaptiveSecurityService {
     }
 
     public RiskAssessment assess(User user, String ip, String userAgent, int recentPuzzleFailures) {
+        return assess(user, ip, userAgent, recentPuzzleFailures, threatSignalService.currentAttackIntensity01());
+    }
+
+    RiskAssessment assess(User user, String ip, String userAgent, int recentPuzzleFailures, double attackIntensity) {
         double failedAttempts = clamp01((user.getFailedLoginAttempts() + recentPuzzleFailures) / 8.0);
         double unusualLoginTime = computeUnusualLoginTime(user);
         double newDevice = computeNewDevice(user, ip, userAgent);
-        double attackIntensity = threatSignalService.currentAttackIntensity01();
+
         double behaviorDeviation = clamp01(recentPuzzleFailures / 4.0);
 
         double score =

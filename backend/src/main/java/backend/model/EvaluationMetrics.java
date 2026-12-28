@@ -2,6 +2,12 @@ package backend.model;
 
 public class EvaluationMetrics {
 
+    private final java.util.Map<String, Integer> effectiveModes = new java.util.TreeMap<>();
+
+    public java.util.Map<String, Integer> getEffectiveModes() {
+        return effectiveModes;
+    }
+
     private double attackSuccessRate;
     private double compromiseRatio;
     private double averageRecoveryTime;

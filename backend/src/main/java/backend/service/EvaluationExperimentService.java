@@ -149,6 +149,10 @@ public class EvaluationExperimentService {
         int nodes = numNodes == null ? 20 : numNodes;
         int edges = numEdges == null ? 35 : numEdges;
 
+        if (nodes < 2 || nodes > 200 || edges < 0 || edges > nodes * (nodes - 1) / 2
+                || (long) nodes * nodes * numberOfRuns > 2_000_000) {
+            throw new BadRequestException("Invalid graph or experiment too large");
+        }
         long baseSeed = seed != null ? seed : SeedUtil.stableHash64("evaluation.compare", String.valueOf(nodes), String.valueOf(edges), String.valueOf(intensity), defenseStrategy.name());
 
         Map<String, EvaluationMetrics> result = new LinkedHashMap<>();
@@ -174,12 +178,14 @@ public class EvaluationExperimentService {
         double sumRecoveryTime = 0;
         double sumResilience = 0;
         double sumEffort = 0;
+        EvaluationMetrics metrics = new EvaluationMetrics();
         int holds = 0;
 
         for (int i = 0; i < numberOfRuns; i++) {
-            long runSeed = SeedUtil.mix64(baseSeed, mode.name(), i);
+            long runSeed = SeedUtil.mix64(baseSeed, "NORMAL", i);
             RunPlan plan = planRun(mode, defenseStrategy, attackIntensity01, runSeed);
 
+            metrics.getEffectiveModes().merge(plan.algorithmType.name(), 1, Integer::sum);
             SimulationResult sim = gameSimulationService.runSimulationWithSeed(
                     numNodes,
                     numEdges,
@@ -204,7 +210,7 @@ public class EvaluationExperimentService {
             }
         }
 
-        EvaluationMetrics metrics = new EvaluationMetrics();
+
         metrics.setAttackSuccessRate(round3(sumAttackSuccess / numberOfRuns));
         metrics.setCompromiseRatio(round3(sumCompromise / numberOfRuns));
         metrics.setAverageRecoveryTime(round3(sumRecoveryTime / numberOfRuns));
@@ -237,7 +243,7 @@ public class EvaluationExperimentService {
             // Synthetic sender profile: higher intensity implies higher perceived risk under adversarial pressure.
             User sender = new User("adaptive_sender", "x", Role.SENDER);
             sender.setFailedLoginAttempts((int) Math.round(attackIntensity01 * 6));
-            AdaptiveDecision decision = adaptiveModePolicyService.decide(sender, AlgorithmType.NORMAL, "exp", "exp", (int) Math.round(attackIntensity01 * 2), 0);
+            AdaptiveDecision decision = adaptiveModePolicyService.decideForExperiment(sender, (int) Math.round(attackIntensity01 * 2), attackIntensity01);
             algo = decision.getEffectiveMode();
             hold = decision.isCommunicationHold();
             userEffort = estimateUserEffort(decision.getEffectiveMode(), decision.getDifficulty(), attackIntensity01, seed);

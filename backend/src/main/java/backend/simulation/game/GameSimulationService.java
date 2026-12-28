@@ -118,7 +118,7 @@ public class GameSimulationService {
 
         double attackerUtility = damageCaused - attackResult.getAttackCost();
 
-        LOGGER.info(
+        LOGGER.debug(
                 "Game simulation complete algo={} effectiveAlgo={} nodes={} edges={} initial={} afterAttack={} afterRecovery={} nodesLost={} edgesLost={}",
                 algorithmType,
                 effectiveAlgorithmType,
@@ -165,8 +165,8 @@ public class GameSimulationService {
     }
 
     private void validateInputs(int numNodes, int numEdges, int attackBudget, int defenseBudget, int recoveryBudget) {
-        if (numNodes < 2) {
-            throw new BadRequestException("numNodes must be at least 2");
+        if (numNodes < 2 || numNodes > 500) {
+            throw new BadRequestException("numNodes must be between 2 and 500");
         }
         if (numEdges < 0) {
             throw new BadRequestException("numEdges cannot be negative");
@@ -255,7 +255,7 @@ public class GameSimulationService {
             int recoveryBudget,
             AlgorithmType algorithmType
     ) {
-        return Objects.hash(numNodes, numEdges, attackBudget, defenseBudget, recoveryBudget, algorithmType);
+        return Objects.hash(numNodes, numEdges, attackBudget, defenseBudget, recoveryBudget);
     }
 
     private double round(double value) {

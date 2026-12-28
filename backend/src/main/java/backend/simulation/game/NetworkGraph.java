@@ -178,9 +178,10 @@ public class NetworkGraph {
                 .sorted()
                 .toList();
 
-        int n = activeNodeIds.size();
+        // Keep failed nodes in the denominator throughout recovery.
+        int n = nodes.size();
         if (n <= 1) {
-            return 1.0;
+            return 0.0;
         }
 
         long totalPairs = (long) n * (n - 1) / 2;

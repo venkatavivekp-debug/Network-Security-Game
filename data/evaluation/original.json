@@ -1,0 +1,116 @@
+[
+  {
+    "modes": {
+      "NORMAL": {
+        "attackSuccessRate": 0.72,
+        "compromiseRatio": 0.114,
+        "averageRecoveryTime": 11.838,
+        "resilienceScore": 0.728,
+        "userEffortScore": 0,
+        "falsePositiveRate": 0
+      },
+      "SHCS": {
+        "attackSuccessRate": 0.504,
+        "compromiseRatio": 0.087,
+        "averageRecoveryTime": 10.024,
+        "resilienceScore": 0.792,
+        "userEffortScore": 0.15,
+        "falsePositiveRate": 0
+      },
+      "CPHS": {
+        "attackSuccessRate": 0.396,
+        "compromiseRatio": 0.029,
+        "averageRecoveryTime": 7.23,
+        "resilienceScore": 0.908,
+        "userEffortScore": 14.334,
+        "falsePositiveRate": 0
+      },
+      "ADAPTIVE": {
+        "attackSuccessRate": 0.72,
+        "compromiseRatio": 0.111,
+        "averageRecoveryTime": 11.769,
+        "resilienceScore": 0.736,
+        "userEffortScore": 0,
+        "falsePositiveRate": 0
+      }
+    },
+    "seed": 20260424,
+    "intensity": 0.2
+  },
+  {
+    "modes": {
+      "NORMAL": {
+        "attackSuccessRate": 0.72,
+        "compromiseRatio": 0.162,
+        "averageRecoveryTime": 16.198,
+        "resilienceScore": 0.639,
+        "userEffortScore": 0,
+        "falsePositiveRate": 0
+      },
+      "SHCS": {
+        "attackSuccessRate": 0.504,
+        "compromiseRatio": 0.15,
+        "averageRecoveryTime": 15.141,
+        "resilienceScore": 0.66,
+        "userEffortScore": 0.15,
+        "falsePositiveRate": 0
+      },
+      "CPHS": {
+        "attackSuccessRate": 0.396,
+        "compromiseRatio": 0.043,
+        "averageRecoveryTime": 10.587,
+        "resilienceScore": 0.842,
+        "userEffortScore": 14.334,
+        "falsePositiveRate": 0
+      },
+      "ADAPTIVE": {
+        "attackSuccessRate": 0.72,
+        "compromiseRatio": 0.177,
+        "averageRecoveryTime": 16.527,
+        "resilienceScore": 0.631,
+        "userEffortScore": 0,
+        "falsePositiveRate": 0
+      }
+    },
+    "seed": 20260424,
+    "intensity": 0.5
+  },
+  {
+    "modes": {
+      "NORMAL": {
+        "attackSuccessRate": 0.72,
+        "compromiseRatio": 0.215,
+        "averageRecoveryTime": 20.372,
+        "resilienceScore": 0.582,
+        "userEffortScore": 0,
+        "falsePositiveRate": 0
+      },
+      "SHCS": {
+        "attackSuccessRate": 0.504,
+        "compromiseRatio": 0.173,
+        "averageRecoveryTime": 18.163,
+        "resilienceScore": 0.636,
+        "userEffortScore": 0.15,
+        "falsePositiveRate": 0
+      },
+      "CPHS": {
+        "attackSuccessRate": 0.396,
+        "compromiseRatio": 0.065,
+        "averageRecoveryTime": 14.358,
+        "resilienceScore": 0.782,
+        "userEffortScore": 14.334,
+        "falsePositiveRate": 0
+      },
+      "ADAPTIVE": {
+        "attackSuccessRate": 0.72,
+        "compromiseRatio": 0.24,
+        "averageRecoveryTime": 21.451,
+        "resilienceScore": 0.54,
+        "userEffortScore": 0,
+        "falsePositiveRate": 0
+      }
+    },
+    "seed": 20260424,
+    "intensity": 0.85
+  }
+]

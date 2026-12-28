@@ -48,8 +48,17 @@ public class AdaptiveModePolicyService {
             int recentEscalations,
             String connectionState
     ) {
-        RiskAssessment assessment = adaptiveSecurityService.assess(sender, ip, userAgent, recentPuzzleFailures);
-        double threat = threatSignalService.currentAttackIntensity01();
+        return decide(sender, requestedMode, ip, userAgent, recentPuzzleFailures, recentEscalations,
+                connectionState, threatSignalService.currentAttackIntensity01());
+    }
+
+    public AdaptiveDecision decideForExperiment(User sender, int failures, double intensity) {
+        return decide(sender, AlgorithmType.ADAPTIVE, "exp", "exp", failures, 0, null, intensity);
+    }
+
+    private AdaptiveDecision decide(User sender, AlgorithmType requestedMode, String ip, String userAgent,
+                                    int recentPuzzleFailures, int recentEscalations, String connectionState, double threat) {
+        RiskAssessment assessment = adaptiveSecurityService.assess(sender, ip, userAgent, recentPuzzleFailures, threat);
 
         List<String> reasons = new ArrayList<>();
         if (!assessment.getSignals().isEmpty()) reasons.addAll(assessment.getSignals());
