@@ -21,6 +21,7 @@ export function AppLayout() {
         </div>
 
         <nav className="cc-topbar__nav">
+          {user && user.role !== "ADMIN" && <>
           <NavLink to="/simulation" className={({ isActive }) => (isActive ? "cc-navlink is-active" : "cc-navlink")}>
             Simulation
           </NavLink>
@@ -30,6 +31,7 @@ export function AppLayout() {
           <NavLink to="/evaluation" className={({ isActive }) => (isActive ? "cc-navlink is-active" : "cc-navlink")}>
             Evaluation
           </NavLink>
+          </>}
           {user?.role === "ADMIN" ? (
             <NavLink to="/admin" className={({ isActive }) => (isActive ? "cc-navlink is-active" : "cc-navlink")}>
               Admin SOC

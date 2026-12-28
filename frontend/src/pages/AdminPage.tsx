@@ -50,6 +50,7 @@ export function AdminPage() {
   const [suspicious, setSuspicious] = useState<AuditEventView[]>([]);
   const [recoveryPolicy, setRecoveryPolicy] = useState<RecoveryPolicyEntry[]>([]);
   const [intensity, setIntensity] = useState<number>(0);
+  const [draft, setDraft] = useState<number | null>(null);
   const [pressure, setPressure] = useState<SystemPressureResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -108,11 +109,11 @@ export function AdminPage() {
 
   useEffect(() => {
     if (!isAdmin) return;
-    void refresh();
+    const initial = setTimeout(refresh, 0);
     const id = setInterval(() => {
       void refresh();
     }, 6000);
-    return () => clearInterval(id);
+    return () => { clearInterval(id); clearTimeout(initial); };
   }, [isAdmin]);
 
   if (!isAdmin) {
@@ -143,6 +144,7 @@ export function AdminPage() {
     await runWithStepUp(`Change global threat level to ${value.toFixed(2)}`, async () => {
       await adminApi.setThreatLevel(value);
       setIntensity(value);
+      setDraft(null);
     });
   }
 
@@ -164,7 +166,7 @@ export function AdminPage() {
   return (
     <div className="cc-page">
       <ThreatBanner snapshot={pressure} />
-      <AdminStepUpModal
+      <AdminStepUpModal key={String(stepUp.open)}
         open={stepUp.open}
         reason={stepUp.reason}
         onClose={() => setStepUp({ open: false })}
@@ -197,14 +199,15 @@ export function AdminPage() {
               <div className="cc-soc__card-title">Global threat level</div>
               <div className="cc-soc__slider">
                 <input
-                  type="range"
+                  aria-label="Global threat level" type="range"
                   min={0}
                   max={1}
                   step={0.05}
-                  value={intensity}
-                  onChange={(e) => void setThreat(parseFloat(e.target.value))}
+                  value={draft ?? intensity}
+                  onChange={(e) => setDraft(Number(e.target.value))}
                 />
-                <code>{intensity.toFixed(2)}</code>
+                <code>{(draft ?? intensity).toFixed(2)}</code>
+                <button className="cc-btn" disabled={draft == null || busy} onClick={() => void setThreat(draft ?? intensity)}>Apply</button>
               </div>
               <div className="cc-soc__hint">Drives the adaptive engine's attack-intensity input.</div>
             </div>

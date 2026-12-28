@@ -4,7 +4,7 @@ const COPY: Record<SystemPressureResponse["level"], { tone: string; title: strin
   CALM: {
     tone: "is-watch",
     title: "All systems calm",
-    sub: "No active escalation. Telemetry steady.",
+    sub: "Low system pressure.",
   },
   WATCH: {
     tone: "is-watch",

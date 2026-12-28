@@ -3,12 +3,9 @@ import type {
   AlgorithmType,
   SimulationRunRequest,
   SimulationRunResponse,
-  SystemPressureResponse,
 } from "../api/types";
 import { ApiError } from "../api/client";
 import { simulationApi } from "../api/simulation";
-import { adminApi } from "../api/admin";
-import { ThreatBanner } from "../components/cyber/ThreatBanner";
 
 type Phase = "setup" | "attack" | "defense" | "recovery" | "results";
 type NodeState = "neutral" | "stable" | "attacked" | "recovering";
@@ -48,25 +45,17 @@ export function CommandCenterPage() {
   const [kpiResilience, setKpiResilience] = useState(1);
   const [kpiEfficiency, setKpiEfficiency] = useState(0);
   const [lastResult, setLastResult] = useState<SimulationRunResponse | null>(null);
-  const [pressure, setPressure] = useState<SystemPressureResponse | null>(null);
 
+
+  const [history, setHistory] = useState<Awaited<ReturnType<typeof simulationApi.history>>>([]);
   useEffect(() => {
-    let cancelled = false;
-    async function tick() {
-      try {
-        const snap = await adminApi.systemPressure();
-        if (!cancelled) setPressure(snap);
-      } catch {
-        // best-effort; ignore
-      }
-    }
-    void tick();
-    const id = setInterval(tick, 8000);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
-  }, []);
+    let active = true;
+    simulationApi.history().then(
+      runs => { if (active) setHistory(runs.sort((a,b) => b.id - a.id).slice(0,5)); },
+      () => { if (active) setNotice("Run history unavailable."); }
+    );
+    return () => { active = false; };
+  }, [lastResult]);
 
   const derivedSeed = useMemo(() => {
     return (((numNodes * 73856093) ^ (numEdges * 19349663) ^ (attackBudget * 83492791)) >>> 0) || 1;
@@ -133,7 +122,7 @@ export function CommandCenterPage() {
 
       setPhase("results");
       setStatus("COMPLETE");
-      pushFeed("Mission complete. Results captured and ready for persistence.", "info");
+      pushFeed("Mission complete. Run saved.", "info");
     } catch (err) {
       if (err instanceof ApiError) {
         setNotice(err.details?.length ? `${err.message}: ${err.details.join("; ")}` : err.message);
@@ -156,9 +145,10 @@ export function CommandCenterPage() {
     setStatus("ENGAGED");
     pushFeed("Replaying last scenario locally (no persistence).", "info");
 
-    const afterAttack = lastResult?.afterAttackConnectivity ?? 0.75;
-    const afterRecovery = lastResult?.afterRecoveryConnectivity ?? 0.6;
-    const eff = lastResult?.effectiveAttackSuccessProbability ?? 0.65;
+    if (!lastResult) return;
+    const afterAttack = lastResult.afterAttackConnectivity;
+    const afterRecovery = lastResult.afterRecoveryConnectivity;
+    const eff = lastResult.effectiveAttackSuccessProbability;
 
     try {
       await runPhases(canvas, {
@@ -197,14 +187,13 @@ export function CommandCenterPage() {
 
   return (
     <div className="cc-page">
-      <ThreatBanner snapshot={pressure} />
       <section className="cc-surface cc-mission">
         <div className="cc-mission-left">
           <div className="cc-title-row">
             <div className="cc-title">Cyber Defense Command Center</div>
             <div className="cc-chip cc-chip--mode">BASE SIMULATION</div>
           </div>
-          <div className="cc-subtitle">Attack → Defense → Recovery. Persistent runs use the unchanged backend REST APIs.</div>
+          <div className="cc-subtitle">Attack → Defense → Recovery. Illustrative animation. Recorded connectivity comes from the server.</div>
         </div>
         <div className="cc-mission-right">
           <div className="cc-chip cc-chip--status">STATUS · {status}</div>
@@ -252,7 +241,7 @@ export function CommandCenterPage() {
               <button className="cc-btn" type="button" onClick={() => void launch()} disabled={busy}>
                 {busy ? "Running…" : "Launch Simulation"}
               </button>
-              <button className="cc-btn cc-btn--ghost" type="button" onClick={() => void replay()} disabled={busy}>
+              <button className="cc-btn cc-btn--ghost" type="button" onClick={() => void replay()} disabled={busy || !lastResult}>
                 Replay Scenario
               </button>
               <button className="cc-btn cc-btn--ghost" type="button" onClick={reset} disabled={busy}>
@@ -279,14 +268,10 @@ export function CommandCenterPage() {
           </div>
           <div className="cc-panel-body">
             <div className="cc-kpis">
-              <Kpi label="Compromise" value={format3(kpiCompromise)} hint="Approx. fraction compromised" />
-              <Kpi label="Resilience" value={format3(kpiResilience)} hint="Connectivity ratio proxy" />
-              <Kpi label="Attack Eff." value={format3(kpiEfficiency)} hint="Effective success probability" />
-              <Kpi
-                label="Pressure"
-                value={pressure ? `${(pressure.pressure * 100).toFixed(0)}%` : "—"}
-                hint={pressure ? `Adaptive load · ${pressure.level}` : "Live system pressure"}
-              />
+              <Kpi label="Illustrated loss" value={!lastResult ? 'n/a' : format3(kpiCompromise)} hint="Animation estimate" />
+              <Kpi label="Resilience" value={!lastResult ? 'n/a' : format3(kpiResilience)} hint="Connectivity ratio proxy" />
+              <Kpi label="Attack Eff." value={!lastResult ? 'n/a' : format3(kpiEfficiency)} hint="Effective success probability" />
+
             </div>
 
             <div className="cc-section-title">Last Persisted Run</div>
@@ -300,9 +285,15 @@ export function CommandCenterPage() {
                   <ResultRow k="Edges lost" v={String(lastResult.edgesLost)} />
                 </>
               ) : (
-                <div className="cc-empty">No run persisted yet.</div>
+                <div className="cc-empty">No run this session.</div>
               )}
             </div>
+            <details>
+              <summary>Recent runs</summary>
+              {history.length === 0 ? "No saved runs." : history.map(run =>
+                <ResultRow key={run.id} k={`#${run.id} ${run.algorithmType}`}
+                  v={`Recovered: ${format3(run.afterRecoveryConnectivity)}`} />)}
+            </details>
           </div>
         </section>
 
@@ -540,6 +531,10 @@ function drawNetwork(canvas: HTMLCanvasElement, nodes: Node[], edges: Edge[]) {
 }
 
 async function runPhases(canvas: HTMLCanvasElement, cfg: RunConfig) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    cfg.onKpis(1 - cfg.afterAttackConnectivity, cfg.afterRecoveryConnectivity, cfg.attackEfficiency);
+    return;
+  }
   const random = seededRandom(cfg.seed);
   const numNodes = Math.max(2, Math.min(60, cfg.numNodes));
   const numEdges = Math.max(0, Math.min(400, cfg.numEdges));
@@ -552,7 +547,7 @@ async function runPhases(canvas: HTMLCanvasElement, cfg: RunConfig) {
   const compromiseTarget = clamp01(1 - afterAttack);
 
   cfg.onPhase("attack");
-  cfg.onFeed("Attack detected. Telemetry online.", "attack");
+  cfg.onFeed("Simulated attack started.", "attack");
 
   const attackedCount = Math.max(1, Math.round(numNodes * compromiseTarget));
   const attackedIds = pickUnique(random, numNodes, attackedCount);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ApiError } from "../../api/client";
 import { puzzleApi } from "../../api/message";
 import type { PuzzleChallengeResponse, PuzzleType } from "../../api/types";
@@ -46,17 +46,8 @@ export function PuzzleArena({
   const [outcomeMessage, setOutcomeMessage] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
 
-  const startedAt = useRef<number>(Date.now());
-  const totalSeconds = useTotalWindow(challenge?.expiresAt ?? null);
-
-  useEffect(() => {
-    startedAt.current = Date.now();
-    setOutcome("idle");
-    setOutcomeMessage(null);
-    setAnswer("");
-    setProgress(0);
-  }, [challenge?.messageId, challenge?.puzzleType]);
-
+  const [startedAt] = useState(Date.now);
+  const totalSeconds = challenge?.expiresAt ? Math.max(1, (Date.parse(challenge.expiresAt) - startedAt) / 1000) : null;
   const remainingSeconds = useExpiryCountdown(challenge?.expiresAt ?? null);
 
   const attemptsLeft = challenge ? Math.max(0, challenge.attemptsAllowed - challenge.attemptsUsed) : 0;
@@ -102,7 +93,7 @@ export function PuzzleArena({
     try {
       const res = await puzzleApi.solve(challenge.messageId, payload);
       if (res.solved) {
-        const elapsed = ((Date.now() - startedAt.current) / 1000).toFixed(1);
+        const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
         setOutcome("success");
         setOutcomeMessage(`Solved in ${elapsed}s. Decrypt is now available.`);
         onNotice("Puzzle solved.");
@@ -322,10 +313,7 @@ function useExpiryCountdown(expiresAt: string | null): number | null {
   const [remaining, setRemaining] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!expiresAt) {
-      setRemaining(null);
-      return;
-    }
+    if (!expiresAt) return;
     const target = new Date(expiresAt).getTime();
     const tick = () => {
       const r = Math.max(0, Math.floor((target - Date.now()) / 1000));
@@ -337,19 +325,6 @@ function useExpiryCountdown(expiresAt: string | null): number | null {
   }, [expiresAt]);
 
   return remaining;
-}
-
-function useTotalWindow(expiresAt: string | null): number | null {
-  const ref = useRef<{ exp: string | null; total: number | null }>({ exp: null, total: null });
-  if (expiresAt !== ref.current.exp) {
-    if (!expiresAt) {
-      ref.current = { exp: null, total: null };
-    } else {
-      const total = Math.max(1, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000));
-      ref.current = { exp: expiresAt, total };
-    }
-  }
-  return ref.current.total;
 }
 
 function formatTimer(seconds: number): string {

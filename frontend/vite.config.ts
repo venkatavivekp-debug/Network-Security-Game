@@ -6,11 +6,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/auth": "http://localhost:8080",
-      "/message": "http://localhost:8080",
-      "/simulation": "http://localhost:8080",
-      "/attack": "http://localhost:8080",
-      "/logout": "http://localhost:8080",
+      "^/(auth|message|simulation|attack|security|admin|evaluation|puzzle)/": "http://127.0.0.1:8080",
     },
   },
 });

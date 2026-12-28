@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { adminApi } from "../../api/admin";
 import { ApiError, adminStepUp } from "../../api/client";
 
@@ -18,14 +18,6 @@ export function AdminStepUpModal({ open, reason, onClose, onConfirmed }: Props) 
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!open) {
-      setPassword("");
-      setError(null);
-      setBusy(false);
-    }
-  }, [open]);
 
   if (!open) return null;
 
@@ -59,7 +51,7 @@ export function AdminStepUpModal({ open, reason, onClose, onConfirmed }: Props) 
         <div className="cc-modal__body">
           <p className="cc-modal__hint">
             {reason ?? "Re-confirm your admin password to authorise this sensitive action."}
-            {" "}This token stays valid for 5 minutes and is never echoed back in plaintext.
+            {" "}Confirmation lasts five minutes in this session.
           </p>
           <form onSubmit={submit} className="cc-modal__form">
             <label className="cc-field">

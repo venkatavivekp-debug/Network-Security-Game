@@ -1853,3 +1853,15 @@ body {
   text-transform: uppercase;
   font-weight: 700;
 }
+.cc-app, .cc-main, .cc-page, .cc-label, .cc-select { min-width: 0; }
+.cc-app { overflow-wrap: anywhere; }
+.cc-select, .cc-input, canvas { max-width: 100%; }
+:focus-visible { outline: 2px solid #75e5bc; outline-offset: 2px; }
+@media (max-width: 860px) {
+  .cc-topbar, .cc-soc__row--two { grid-template-columns: minmax(0,1fr); }
+  .cc-topbar__user, .cc-panel-header, .cc-result-row, .cc-mission { flex-wrap: wrap; }
+  .cc-main { padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

@@ -21,9 +21,9 @@ export interface PuzzleSolvePayload {
 }
 
 export const puzzleApi = {
-  challenge: (id: number) => apiRequest<PuzzleChallengeResponse>(`/puzzle/${id}/challenge`, { method: "GET" }),
+  challenge: (id: number) => apiRequest<PuzzleChallengeResponse>(`/puzzle/${id}`, { method: "GET" }),
   solve: (id: number, payload: PuzzleSolvePayload) =>
-    apiRequest<PuzzleSolveResponse>(`/puzzle/${id}/solve`, {
+    apiRequest<PuzzleSolveResponse>(`/puzzle/solve/${id}`, {
       method: "POST",
       body: JSON.stringify(payload),
     }),

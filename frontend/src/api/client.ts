@@ -21,7 +21,7 @@ export class ApiError extends Error {
   isAdminStepUpRequired(): boolean {
     if (this.status !== 403) return false;
     const msg = (this.message || "").toLowerCase();
-    return msg.includes("step-up") || msg.includes("admin step");
+    return msg === "admin_step_up_required" || msg.includes("step-up") || msg.includes("admin step");
   }
 
   /**
@@ -180,6 +180,11 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
     credentials: "include",
   });
 
+  if (res.status === 401 || (res.ok && (path === "/auth/login" || path === "/auth/logout"))) {
+    integritySecretB64 = null;
+    adminStepUp.clear();
+    if (res.status === 401) window.dispatchEvent(new Event("session-ended"));
+  }
   const throttle = res.headers.get("X-NSG-Throttle-Ms");
   if (throttle) {
     const v = Number(throttle);
@@ -191,9 +196,10 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
   if (!res.ok) {
     const err = payload as Partial<ApiErrorResponse>;
     throw new ApiError(
-      err?.message || `Request failed (${res.status})`,
+      res.status === 429 ? `Too many requests. Retry in ${res.headers.get("Retry-After") ?? "a few"} seconds.`
+        : res.status >= 500 ? "Server error. Try again later." : err?.message || `Request failed (${res.status})`,
       res.status,
-      err?.details,
+      res.status >= 500 ? undefined : err?.details,
       err?.path
     );
   }

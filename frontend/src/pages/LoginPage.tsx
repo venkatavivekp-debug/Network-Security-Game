@@ -31,8 +31,8 @@ export function LoginPage() {
         setNotice(res.message || "Registered. You can now log in.");
         setMode("login");
       } else {
-        await login(username, password);
-        nav(nextPath, { replace: true });
+        const account = await login(username, password);
+        nav(account.role === 'ADMIN' ? '/admin' : nextPath === '/admin' ? '/messaging' : nextPath, { replace: true });
       }
     } catch (err) {
       if (err instanceof ApiError) {
@@ -50,7 +50,7 @@ export function LoginPage() {
       <div style={{ padding: 14, borderBottom: "1px solid var(--cc-line)", position: "relative" }}>
         <div style={{ fontWeight: 950, letterSpacing: "-0.02em", fontSize: 18 }}>Access Control</div>
         <div style={{ color: "var(--cc-muted)", fontWeight: 650, marginTop: 6, fontSize: 13 }}>
-          Sign in using the backend session-based auth (`/auth/login`).
+          Network Security Game
         </div>
       </div>
 

@@ -8,67 +8,30 @@ import type {
   PuzzleType,
   RecoveryState,
   RiskLevel,
-  SystemPressureResponse,
 } from "../api/types";
 import { ApiError, consumeThrottleNotice } from "../api/client";
 import { messageApi, puzzleApi } from "../api/message";
-import { adminApi } from "../api/admin";
 import { useAuth } from "../state/auth/AuthProvider";
 import { PuzzleArena } from "../components/cyber/PuzzleArena";
-import { ThreatBanner } from "../components/cyber/ThreatBanner";
 import { RiskMeter } from "../components/cyber/RiskMeter";
 import { AttackTimeline, type PhaseStep } from "../components/cyber/AttackTimeline";
 
 export function MessagingPage() {
   const { user } = useAuth();
-  const [mode, setMode] = useState<"send" | "inbox">("send");
   const [notice, setNotice] = useState<string | null>(null);
-  const [pressure, setPressure] = useState<SystemPressureResponse | null>(null);
 
   const canSend = user?.role === "SENDER";
   const canReceive = user?.role === "RECEIVER";
 
-  useEffect(() => {
-    if (canReceive) setMode("inbox");
-    else setMode("send");
-  }, [canReceive]);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function tick() {
-      try {
-        const snap = await adminApi.systemPressure();
-        if (!cancelled) setPressure(snap);
-      } catch {
-        // best-effort polling; ignore failures
-      }
-    }
-    void tick();
-    const id = setInterval(tick, 8000);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
-  }, []);
-
   return (
     <div className="cc-page">
-      <ThreatBanner snapshot={pressure} />
       <section className="cc-surface" style={{ padding: 0 }}>
         <div className="cc-panel-header">
-          <div className="cc-panel-title">Secure Messaging</div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button className="cc-btn" type="button" onClick={() => setMode("send")} disabled={!canSend}>
-              Send
-            </button>
-            <button className="cc-btn" type="button" onClick={() => setMode("inbox")} disabled={!canReceive}>
-              Receive
-            </button>
-          </div>
+          <div className="cc-panel-title">{canSend ? "Sender console" : "Receiver console"}</div>
         </div>
         <div className="cc-panel-body">
           {notice ? <div className="cc-notice">{notice}</div> : null}
-          {mode === "send" ? (
+          {canSend ? (
             <SendPanel enabled={canSend} onNotice={setNotice} />
           ) : (
             <InboxPanel enabled={canReceive} onNotice={setNotice} />
@@ -87,13 +50,13 @@ const RISK_COLORS: Record<RiskLevel, string> = {
 };
 
 const RECOVERY_COPY: Record<RecoveryState, string> = {
-  NORMAL: "Normal — message is unlocked.",
+  NORMAL: "No additional challenge required.",
   CHALLENGE_REQUIRED: "Challenge required — solve the puzzle to unlock.",
   ESCALATED: "Escalated — system upgraded the protection level.",
   HELD: "Held — admin must review before you can proceed.",
   ADMIN_REVIEW_REQUIRED: "Admin review required.",
   RECOVERY_IN_PROGRESS: "Recovery in progress.",
-  RECOVERED: "Recovered — message unlocked through admin-supervised recovery.",
+  RECOVERED: "Verification complete.",
   FAILED: "Failed — puzzle expired or attempts exhausted.",
 };
 
@@ -204,35 +167,6 @@ function RiskReasonChips({ reasons }: { reasons: string[] | null | undefined }) 
   );
 }
 
-function RecoveryCard({
-  state,
-  summary,
-  steps,
-}: {
-  state: RecoveryState | null;
-  summary: string | null;
-  steps: string[] | null;
-}) {
-  const isBlocking =
-    state === "HELD" || state === "ADMIN_REVIEW_REQUIRED" || state === "RECOVERY_IN_PROGRESS" || state === "FAILED";
-  if (!isBlocking) return null;
-  return (
-    <div className="cc-recovery-card" role="region" aria-label="Recovery path">
-      <div className="cc-recovery-card__head">Recovery path</div>
-      {summary ? <div className="cc-recovery-card__summary">{summary}</div> : null}
-      {steps && steps.length ? (
-        <ol className="cc-recovery-card__steps">
-          {steps.map((s, i) => (
-            <li key={i}>{s}</li>
-          ))}
-        </ol>
-      ) : (
-        <div className="cc-recovery-card__steps">Wait for an admin to review and release this message.</div>
-      )}
-    </div>
-  );
-}
-
 function RecoveryPlan({ summary, steps }: { summary: string | null; steps: string[] | null }) {
   if (!summary && (!steps || steps.length === 0)) return null;
   return (
@@ -303,7 +237,7 @@ function SendPanel({ enabled, onNotice }: { enabled: boolean; onNotice: (s: stri
         <input className="cc-input" value={receiverUsername} onChange={(e) => setReceiverUsername(e.target.value)} disabled={!enabled || busy} />
       </label>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,260px),1fr))", gap: 12 }}>
         <label className="cc-label">
           Algorithm
           <select className="cc-select" value={algorithmType} onChange={(e) => setAlgorithmType(e.target.value as AlgorithmType)} disabled={!enabled || busy}>
@@ -391,11 +325,7 @@ function SendPanel({ enabled, onNotice }: { enabled: boolean; onNotice: (s: stri
             </div>
           ) : null}
           <RecoveryPlan summary={last.recoverySummary ?? null} steps={last.recoveryNextSteps ?? null} />
-          <RecoveryCard
-            state={last.recoveryState}
-            summary={last.recoverySummary ?? null}
-            steps={last.recoveryNextSteps ?? null}
-          />
+
         </div>
       ) : null}
     </div>
@@ -412,7 +342,7 @@ function describeLoadout(algo: AlgorithmType, puzzle: PuzzleType): { tier: strin
   if (algo === "SHCS") {
     return {
       tier: "Tier II",
-      hint: "Self-Healing Cipher. Adaptive engine can auto-rotate keys under pressure.",
+      hint: "Strong Hiding Commitment Scheme. Encrypts the header with the message.",
     };
   }
   if (algo === "ADAPTIVE") {
@@ -442,9 +372,11 @@ function InboxPanel({ enabled, onNotice }: { enabled: boolean; onNotice: (s: str
     try {
       const data = await messageApi.received();
       setItems(data);
+      setDecrypted(null);
       if (data.length && selectedId == null) setSelectedId(data[0].id);
       const throttle = consumeThrottleNotice();
       if (throttle) onNotice(throttle);
+      return data;
     } catch (err) {
       if (err instanceof ApiError) onNotice(err.userFacingMessage());
       else onNotice("Failed to load inbox.");
@@ -454,7 +386,9 @@ function InboxPanel({ enabled, onNotice }: { enabled: boolean; onNotice: (s: str
   }
 
   useEffect(() => {
-    if (enabled) void load();
+    if (!enabled) return;
+    const id = setTimeout(load, 0);
+    return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled]);
 
@@ -468,13 +402,13 @@ function InboxPanel({ enabled, onNotice }: { enabled: boolean; onNotice: (s: str
   }
 
   useEffect(() => {
-    setPuzzle(null);
-    setDecrypted(null);
+
     if (!selectedId) return;
     if (selected?.algorithmType !== "CPHS") return;
     if (selected?.status === "UNLOCKED") return;
     if (selected?.recoveryState === "HELD" || selected?.recoveryState === "ADMIN_REVIEW_REQUIRED") return;
-    void loadPuzzle(selectedId);
+    const id = setTimeout(() => void loadPuzzle(selectedId), 0);
+    return () => clearTimeout(id);
   }, [selectedId, selected?.algorithmType, selected?.status, selected?.recoveryState]);
 
   async function decrypt() {
@@ -498,7 +432,7 @@ function InboxPanel({ enabled, onNotice }: { enabled: boolean; onNotice: (s: str
   }
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "380px minmax(0,1fr)", gap: 12 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,360px),1fr))", gap: 12 }}>
       <div className="cc-surface" style={{ padding: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
           <div style={{ fontWeight: 900, letterSpacing: "-0.01em" }}>Inbox</div>
@@ -510,10 +444,13 @@ function InboxPanel({ enabled, onNotice }: { enabled: boolean; onNotice: (s: str
           {items.length ? (
             items.map((m) => (
               <button
+                disabled={busy}
                 key={m.id}
                 type="button"
                 className="cc-btn cc-btn--ghost"
                 onClick={() => {
+                  if (selectedId === m.id) return;
+                  setPuzzle(null);
                   setSelectedId(m.id);
                   setDecrypted(null);
                 }}
@@ -524,7 +461,7 @@ function InboxPanel({ enabled, onNotice }: { enabled: boolean; onNotice: (s: str
                   gap: 4,
                 }}
               >
-                <div style={{ fontWeight: 900 }}>{m.senderUsername}</div>
+                <div style={{ fontWeight: 900 }}>#{m.id} · {m.senderUsername}</div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   <span style={{ color: "var(--cc-muted)", fontSize: 12, fontWeight: 650 }}>{m.algorithmType}</span>
                   <RiskBadge level={m.riskLevel} score={m.riskScore} />
@@ -553,10 +490,10 @@ function InboxPanel({ enabled, onNotice }: { enabled: boolean; onNotice: (s: str
                   busy ||
                   selected.recoveryState === "HELD" ||
                   selected.recoveryState === "ADMIN_REVIEW_REQUIRED" ||
-                  (selected.algorithmType === "CPHS" && (puzzle == null || !puzzle.solved))
+                  (selected.algorithmType === "CPHS" && selected.status !== "UNLOCKED" && (puzzle?.messageId !== selected.id || !puzzle.solved))
                 }
                 title={
-                  selected.algorithmType === "CPHS" && (puzzle == null || !puzzle.solved)
+                  selected.algorithmType === "CPHS" && selected.status !== "UNLOCKED" && (puzzle?.messageId !== selected.id || !puzzle.solved)
                     ? "Solve the puzzle first"
                     : undefined
                 }
@@ -594,24 +531,20 @@ function InboxPanel({ enabled, onNotice }: { enabled: boolean; onNotice: (s: str
                 steps={selected.recoveryNextSteps ?? null}
               />
 
-              <RecoveryCard
-                state={selected.recoveryState}
-                summary={selected.recoverySummary ?? (selected.recoveryState ? RECOVERY_COPY[selected.recoveryState] : null)}
-                steps={selected.recoveryNextSteps ?? null}
-              />
+
 
               {selected.warningMessage || selected.warning ? (
                 <div className="cc-notice">{selected.warningMessage ?? selected.warning}</div>
               ) : null}
 
-              {selected.algorithmType === "CPHS" && selected.status !== "UNLOCKED" ? (
+              {selected.algorithmType === "CPHS" && selected.status !== "UNLOCKED" && selected.status !== "HELD" ? (
                 <PuzzleArena
-                  challenge={puzzle}
+                  key={puzzle?.expiresAt ?? selected.id}
+                  challenge={puzzle?.messageId === selected.id ? puzzle : null}
                   onSolved={async () => {
-                    if (selectedId) {
-                      await loadPuzzle(selectedId);
-                    }
-                    await load();
+                    const latest = await load();
+                    const message = latest?.find(m => m.id === selectedId);
+                    if (message?.status === "LOCKED") await loadPuzzle(message.id);
                   }}
                   onNotice={onNotice}
                 />
@@ -703,7 +636,7 @@ function timelineFor(state: RecoveryState | null): PhaseStep[] {
       return [
         baseAttack,
         baseDefense,
-        { ...baseRecovery, active: true, sub: "Recovered through admin release." },
+        { ...baseRecovery, active: true, sub: "Verification complete." },
       ];
     case "FAILED":
       return [
